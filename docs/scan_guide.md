@@ -308,6 +308,7 @@ cancelled or failed it starts the next job (the main window then offers **Start 
 | copy finished marker | `copy_done.json` |
 | AFM images of the run's flakes (empty: save the AFM's `.spm` files here; the designer reads them from here) | `afm_scans\` |
 | AFM point lists made by the designer (empty at first: "Generate AFM file" saves the `.pgm` / `.csv` here) | `afm_pgm\` |
+| New pictures of flakes changed after the scan (empty: e.g. after an AFM cut, save the flake's new picture here; the designer's "Add updated flake image" uses it) | `flakes_updated\` |
 | the full log | `<name>_run_<n>_log.txt` |
 
 The microscope PC does not build the designer files. When the copy to the share is finished the program writes

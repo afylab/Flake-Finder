@@ -2,6 +2,12 @@
 
 Notable changes to FlakeIdentifier. The scan program's version is shown in its window and logs (`py-YYYY-MM-DD<letter>`).
 
+## py-2026-12-06a
+
+- **`flakes_updated` folder.** Each run's folder on the share now also gets an empty `flakes_updated` folder next to
+  `afm_scans` and `afm_pgm`. It is for new pictures of the run's flakes after they were changed (an AFM cut, ...), before
+  stacking. The designer's Add layer › "Add updated flake image" uses them.
+
 ## py-2026-11-24a
 
 - **Autofocus: the brightest height is the first guess.** More light reaches the camera in focus. In the wide autofocus

@@ -31,7 +31,7 @@ import numpy as np
 from .settings import Settings, dump
 from flakeid.fieldmosaic import field_size_um, fmt_matrix, format_poly, parse_poly, plan_fields
 
-VERSION = "py-2026-11-27c"
+VERSION = "py-2026-12-06a"
 NAN = float("nan")
 MANUAL_RETAKE = "Manual focus (retakes)"       # the 100x window's button: a retake focused by hand
 IDX100_HEADER = ("order,label,stage_x_um,stage_y_um,z_um,z_drive,z10_um,offset_um,focus,af_ratio,saturated_frac,file,shift_files,"
@@ -709,14 +709,17 @@ AFM_SCANS_DIR = "afm_scans"     # (2026-11-02e) in each run's folder on the shar
                                 # the run's flakes; the vdW Stack Designer reads its AFM images from there by default
 AFM_PGM_DIR = "afm_pgm"         # (2026-11-03a) next to it, empty: the designer saves the AFM point lists it generates
                                 # (.pgm / .csv) there by default
+FLAKES_UPDATED_DIR = "flakes_updated"   # (2026-12-06a) next to them, empty: new pictures of flakes changed after the
+                                # scan (AFM cuts, ...) before stacking; the designer's "Add updated flake image" reads them
 
 
 def make_afm_scans(dst):
     """<run copy>/afm_scans/: an empty folder the AFM images of the run's flakes are saved into (by hand, from the AFM
     PC); the designer's AFM list import and AFM screening read that folder by default.  <run copy>/afm_pgm/ (2026-11-03a):
-    an empty folder the designer saves the AFM point lists (.pgm) it generates into by default.  Never written into
-    here."""
-    for name in (AFM_SCANS_DIR, AFM_PGM_DIR):
+    an empty folder the designer saves the AFM point lists (.pgm) it generates into by default.  <run copy>/flakes_updated/
+    (2026-12-06a): an empty folder for new pictures of the run's flakes taken after they were changed (AFM cuts, ...).
+    Never written into here."""
+    for name in (AFM_SCANS_DIR, AFM_PGM_DIR, FLAKES_UPDATED_DIR):
         try:
             (Path(dst) / name).mkdir(parents=True, exist_ok=True)
         except OSError:
@@ -729,8 +732,8 @@ def write_copy_done(dst, pieces, rebuild=True, of=None):
     rebuild: the pieces' pictures changed (a re-image, a copy by hand): "rebuild" = now, the designer builds the whole run
     again; else (a piece copied as its export ended, the IR pictures added at the end) it only adds what is new
     (the designer's make_designer_bundle --update).  of: the run's number of pieces while more are still to come ("partial": the
-    pieces copied so far of `of`), None = the run is complete.  Also makes the run's empty afm_scans and afm_pgm
-    folders."""
+    pieces copied so far of `of`), None = the run is complete.  Also makes the run's empty afm_scans, afm_pgm and
+    flakes_updated folders."""
     make_afm_scans(dst)
     try:
         d = Path(dst) / "copy_done.json"
