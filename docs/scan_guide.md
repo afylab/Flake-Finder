@@ -153,6 +153,15 @@ it asks for the 100x objective. After each chip the log gives the time the 100x 
 (`the 100x objective change is expected at about 14:35`); the PC plays a sound whenever it needs you (objective change,
 IR setup, a focus question; `operator_sound`).
 
+**Recalibrate focus manually.** During the 100x and IR pictures a **Recalibrate focus manually** button is shown left
+of the Pause button (hidden in the other parts of the scan). Press it when the pictures are going out of focus (the
+coarse knob was bumped, the sample settled, ...): at the next flake the scan stops with the stage on it and opens a live
+view. Focus that flake by hand (fine or coarse knob, or the Z buttons) and press **In focus**. The difference between the
+hand focus and the focus the scan expected there shifts every focus height it uses from then on (the 100x and the IR
+pictures, the next pieces too); the scan then autofocuses that flake as usual and goes on. **Skip**: no change; **Stop**:
+no more flakes on this piece (IR: no more IR pictures). The log says `focus recalibrated by hand on <flake>: ... shifted
+by <dz> um`.
+
 **Pause / Resume (someone needs the microscope for a few pictures).** **Pause scan and take normal image** (the large
 button next to *Stop the scan*, or **PAUSE THE SCAN** on the *Scan in progress* window, which steps aside while paused) stops the scan
 at its next safe point, a few seconds at most: between two 10x tiles, focus points or edge searches, between two 100x

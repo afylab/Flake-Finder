@@ -31,8 +31,9 @@ import numpy as np
 from .settings import Settings, dump
 from flakeid.fieldmosaic import field_size_um, fmt_matrix, format_poly, parse_poly, plan_fields
 
-VERSION = "py-2026-12-06a"
+VERSION = "py-2026-12-14a"
 NAN = float("nan")
+RECAL_PHASES = ("100x imaging", "stacking domains")   # the phases with the "Recalibrate focus manually" button (recal_point)
 MANUAL_RETAKE = "Manual focus (retakes)"       # the 100x window's button: a retake focused by hand
 IDX100_HEADER = ("order,label,stage_x_um,stage_y_um,z_um,z_drive,z10_um,offset_um,focus,af_ratio,saturated_frac,file,shift_files,"
                  "shift_um,exposure_ms,frames,recentre_um\r\n")
@@ -894,6 +895,7 @@ class Scanner:
         self.lost_events = []                   # lost_position: when the flakes were not found and what was corrected
         self.sub100 = []                        # 100x substrate colours of this piece (re-centring)
         self.focus_jumps = []                   # focus jumps found during the 100x imaging (image_flake)
+        self.recal_events = []                  # "Recalibrate focus manually" (recal_point): each hand focus and its shift
         self.z_limits = {}                      # focus drive short of where it was sent: direction -> {z, n, sent} (z_limit_hit)
         self.mosaic_s = {"100x": 0.0, "IR": 0.0}   # time spent on terrace mosaics this run (hundred_mosaic_budget_min)
         self.mosaic_over = set()                # ... budgets used up (said once)
@@ -937,6 +939,12 @@ class Scanner:
         if self.cur_phase is not None:
             self.phase_t[self.cur_phase] = self.phase_t.get(self.cur_phase, 0.0) + now - self.t_phase
         self.cur_phase, self.t_phase = name, now
+        f = getattr(self.ui, "recal_phase", None)       # (the "Recalibrate focus manually" button: 100x and IR pictures)
+        if f is not None:
+            try:
+                f(name in RECAL_PHASES)
+            except Exception:
+                pass
 
     def op(self, name, t0):
         self.ops[name] = self.ops.get(name, 0.0) + time.time() - t0
@@ -7329,6 +7337,64 @@ class Scanner:
             self.z_write(here[2])
         return ok
 
+    def recal_point(self, zg, lab, kind, xy, image=None):
+        """(2026-12-14) "Recalibrate focus manually" was pressed (ui.recal_requested) during the 100x or IR pictures: at
+        the next flake (the stage on it, at the focus the scan predicts there, zg) the scan waits and the operator focuses
+        it by hand in a live view.  The hand focus less the prediction shifts every focus height the scan knows from now
+        on (z_shift, as the coarse-knob answers do; the drive's limits move with it), so this flake and the ones after it
+        are focused around it.  Returns the shift (um), None (not pressed, or Skip) or "stop" (Stop)."""
+        ui = self.ui
+        if not getattr(ui, "recal_requested", False):
+            return None
+        ui.recal_requested = False
+        s = self.s
+        try:
+            obj = self.objective_name(self.nose.position()) if getattr(self, "nose", None) is not None else None
+        except Exception:
+            obj = None
+        if isnan(zg):
+            zg = self.z_read()
+        if not self.set_z(zg):
+            self.z_write(zg)
+        self.say(f"    RECALIBRATE FOCUS pressed: the scan waits for {lab} to be focused by hand ({kind}; the focus expected "
+                 f"here: Z {f3(zg)} um)")
+        try:
+            a = self.ask_focus(f"{s.name} {kind}: recalibrate the focus",
+                               f"Focus {lab} by hand ({kind}): the fine or the coarse knob, or the Z buttons"
+                               + (" (the picture: where the flake is)" if image else "") + ".  Then press \"In focus\": every "
+                               "focus height from here on moves by the difference from the focus the scan expected here."
+                               "\n\n\"Skip\": no change.  \"Stop\": " + ("no more flakes on this piece." if kind == "100x"
+                                                                              else "no more IR pictures."),
+                               None, image=image, button="In focus", cross=True)
+        finally:
+            f = getattr(ui, "recal_done", None)
+            if f is not None:
+                f()
+        if a == 2:
+            self.say("    focus recalibration: stopped by the operator")
+            return "stop"
+        if a != 0:
+            self.say("    focus recalibration: skipped by the operator (no change)")
+            return None
+        if obj and self.wait_objective(obj, "Put the objective back (the focus was set with it).") is False:
+            return None
+        zm = self.z_read()
+        dz = zm - zg
+        self.z_shift += dz
+        for Lm in self.z_limits.values():               # (the drive's limits stay where they are: in the scan's Z they move)
+            Lm["z"] -= dz
+            Lm["sent"] -= dz
+        self._af_limit = None
+        self.recal_events.append(dict(time=time.strftime("%H:%M:%S"), piece=s.name, label=lab, kind=kind, dz=dz,
+                                      z_shift=self.z_shift))
+        self.say(f"    focus recalibrated by hand on {lab}: in focus at Z {f3(zm)} where {f3(zg)} was expected: every focus "
+                 f"height from now on is shifted by {dz:+.1f} um (in all {self.z_shift:+.1f} um)")
+        try:
+            self.approach_to(float(xy[0]), float(xy[1]))   # (the stage back on the flake, if it was moved)
+        except Exception as e:
+            self.say(f"    (the stage not moved back: {e})")
+        return dz
+
     def lost_position(self, P, t, lab, xy, z10, zg, off_known, tol):
         """lost_after flakes in a row not recognised at 100x (the re-centring found no confident match: bare substrate,
         BN_15 20261030_run_2 from flake 59 on): the stage or the chip may have moved, or the focus.  The operator is
@@ -7493,6 +7559,11 @@ class Scanner:
                                                 if not isnan(z10) else ""))
         known = bool(P["seg_focused"]) or (not isnan(z10) and not isnan(off_known))
         self.zref = zg if known else NAN
+        if getattr(self.ui, "recal_requested", False):  # ("Recalibrate focus manually": focused by hand here, then the
+            if self.recal_point(zg, lab, "100x", (x, y), image=self.target_picture(P, lab)) == "stop":   # usual autofocus)
+                P["stop"] = True
+                P["results"].append((t[0], t[1], "", lab))
+                return False
         how, ratio, rej, jump = "", 0.0, NAN, NAN
         tol = s.af_max_dev_um[0]
         wide = P["fail_run"] >= 2
@@ -8066,6 +8137,9 @@ class Scanner:
                 known = not isnan(offk)
                 zg = q[2] + (offk if known else 0.0)
                 self.zref = zg
+                if getattr(self.ui, "recal_requested", False) and self.recal_point(zg, lab, "IR", (dx, dy)) == "stop":
+                    stopD = True
+                    continue
                 how, ratio = "", 0.0
                 if s.focus_mode == "auto":
                     if not known:
@@ -8154,7 +8228,9 @@ class Scanner:
         if dom_offs:
             ov = np.sort([o[2] for o in dom_offs])
             self.say(f"  focus offset domain - 100x: median {f3(float(np.median(ov)))} um ({len(ov)} flakes, range {f3(ov[0])} .. {f3(ov[-1])}).  "
-                     f"Next time: domain_focus_offset_um = {f3(float(np.median(ov)))}")
+                     f"Next time: domain_focus_offset_um = {f3(float(np.median(ov)))}"
+                     + ("  (the focus was recalibrated by hand during the IR pictures: the offsets after it are measured "
+                        "from the shifted focus)" if any(e["kind"] == "IR" for e in self.recal_events) else ""))
         self.say(f"  {nD} domain images ({nDok} focused)")
         self.move_box, self.zref = None, NAN
         self.restore_scan_camera(cam_scan, exp_scan, wh_scan, camD)

@@ -515,6 +515,8 @@ class AutoUI:
     def pause_window(self, scanner, info): return "resume"
     def pause_check(self, scanner, info): return "ok"
     def pause_coarse(self, scanner, info): return "no"
+    def recal_phase(self, on): pass
+    def recal_done(self): pass
     def scale_calibrate(self, scanner, info): return "finish"
     def busy_banner(self, scanner, contact): pass
     def banner_off(self): pass
@@ -573,7 +575,8 @@ class _Handle:
             self.win = None
 
 
-PAUSE_TEXT = "Pause scan and take normal image"     # (the main window's Pause button; Avram, 2026-10-27)
+PAUSE_TEXT = "Pause scan and take normal image"     # (the main window's Pause button, 2026-10-27)
+RECAL_TEXT = "Recalibrate focus manually"           # (beside it during the 100x and IR pictures: Scanner.recal_point)
 CONNECT_HINT_S = 45.0          # the connecting window says what to do when the microscope has not answered by then
 CONNECT_FAILED = ("The microscope could not be connected:\n\n{e}\n\nIs Stream Motion (or XIMEA CamTool, or Micro-Manager) "
                   "open?  It holds the camera: close it, then press Try again.\n\nIf nothing else is open: switch the camera "
@@ -605,6 +608,8 @@ class TkUI:
         self._banner = None                      # the "Scan in progress" window while a job runs (busy_banner)
         self._uploads = {}                       # run label -> its "copying to the share" window (upload_progress)
         self.pause_requested = False             # Pause pressed: the scan pauses at its next safe point (Scanner.pause_point)
+        self.recal_requested = False             # "Recalibrate focus manually" pressed: the next flake is focused by hand
+        self._recal_on = False                   # (the button shown: the 100x or IR pictures, Scanner.set_phase)
         self.microscope = None                   # the devices opened on demand (microscope.Microscope; set by __main__)
         self._build_main()
         self.root.after(30, self._pump)
@@ -735,6 +740,7 @@ class TkUI:
             pass
         self.pause_btn = ttk.Button(top, text=PAUSE_TEXT, command=self._pause, state="disabled", style="Pause.TButton")
         self.pause_btn.pack(side="right", padx=(0, 10))
+        self.recal_btn = ttk.Button(top, text=RECAL_TEXT, command=self._recal)   # (shown during the 100x / IR pictures)
         self.start_btn = ttk.Button(top, text="Start screen", command=self._to_start)
         self.start_btn.pack(side="right", padx=(0, 6))
         self.top_row = top
@@ -819,6 +825,31 @@ class TkUI:
         self.pause_requested = True
         self.pause_btn.configure(text="Pausing at the next safe point ...", state="disabled")
         self._banner_pause("Pausing at the next safe point (a few seconds) ...", False)
+
+    def _recal(self):
+        if not self.job_running:
+            return
+        self.recal_requested = True
+        self.recal_btn.configure(text="Recalibrating at the next flake ...", state="disabled")
+
+    def recal_phase(self, on):
+        """The scan's phase changed (Scanner.set_phase): the "Recalibrate focus manually" button shown during the 100x
+        and IR pictures only (left of Pause), hidden otherwise."""
+        on = bool(on)
+        if on == self._recal_on:
+            return
+        self._recal_on = on
+
+        def f():
+            if on:
+                self.recal_btn.pack(side="right", padx=(0, 10), after=self.pause_btn)
+            else:
+                self.recal_btn.pack_forget()
+        self._post(f)
+
+    def recal_done(self):
+        """The recalibration window closed (Scanner.recal_point): the button can be pressed again."""
+        self._post(lambda: self.recal_btn.configure(text=RECAL_TEXT, state="normal"))
 
     def _banner_pause(self, text, enabled):
         """The Scan in progress window's Pause button: its text and state (Tk thread)."""
@@ -3750,6 +3781,7 @@ class TkUI:
                 ok, t_job = False, time.time()
                 self.job_running = True
                 self.pause_requested = False
+                self.recal_requested = False
                 self._post(lambda: (self.start_btn.configure(text="Start screen", state="normal"),
                                     self.stop_btn.configure(text="Stop the scan", state="normal", command=self._stop),
                                     self.pause_btn.configure(text=PAUSE_TEXT, state="normal")))
@@ -3781,6 +3813,9 @@ class TkUI:
                         pass
                     self.banner_off()
                     self.pause_requested = False
+                    self.recal_requested = False
+                    self.recal_phase(False)
+                    self.recal_done()
                     self._post(lambda: self.pause_btn.configure(text=PAUSE_TEXT, state="disabled"))
                     try:
                         sc.close_nosepiece()            # (every job, also flat field / capture / stopped: the next opens it again)
