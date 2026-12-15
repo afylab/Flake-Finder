@@ -2,6 +2,13 @@
 
 Notable changes to FlakeIdentifier. The scan program's version is shown in its window and logs (`py-YYYY-MM-DD<letter>`).
 
+## py-2026-12-14a
+
+- **Recalibrate focus manually.** A button left of Pause, shown during the 100x and IR pictures. At the next flake the
+  scan waits with the stage on it; focus it by hand in the live view and press **In focus**. Every later focus height
+  (100x and IR, the next pieces too) moves by the difference between the hand focus and the scan's expected focus, as
+  after a coarse-knob change. Skip: no change; Stop: no more flakes on the piece (IR: no more IR pictures).
+
 ## py-2026-12-06a
 
 - **`flakes_updated` folder.** Each run's folder on the share now also gets an empty `flakes_updated` folder next to
