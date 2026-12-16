@@ -1597,10 +1597,14 @@ def add_ir_views(viewer_dir, log=print):
         from .zoomview import upgrade_page              # (a page older than the IR view: its data in the current page)
         if upgrade_page(page, backup=False):
             log(f"  {page}: page brought up to date (IR view, key I)")
-        import os
         for d in (page.parent.parent, page.parent.parent.parent):   # (the designer rebuilds the run: IR view there too)
             if (d / "copy_done.json").is_file():
-                os.utime(str(d / "copy_done.json"))
+                try:                                    # (a new copy time: the run's designer files are built again here)
+                    from .scope.scan import write_copy_done
+                    part = json.loads((d / "copy_done.json").read_text()).get("partial") or {}
+                    write_copy_done(d, [], rebuild=False, of=part.get("of"))
+                except Exception as e:
+                    log(f"  ({d / 'copy_done.json'} not updated: {e})")
     return n
 
 

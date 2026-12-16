@@ -320,9 +320,13 @@ cancelled or failed it starts the next job (the main window then offers **Start 
 | New pictures of flakes changed after the scan (empty: e.g. after an AFM cut, save the flake's new picture here; the designer's "Add updated flake image" uses it) | `flakes_updated\` |
 | the full log | `<name>_run_<n>_log.txt` |
 
-The microscope PC does not build the designer files. When the copy to the share is finished the program writes
-`copy_done.json`; the vdW Stack Designer ([afylab/flakeid-designer](https://github.com/afylab/flakeid-designer)) on any
-other computer then builds `designer\` in the background and shows the run.
+The microscope PC builds the designer files. When a copy to the share is finished the program writes `copy_done.json`
+and then runs the vdW Stack Designer ([afylab/flakeid-designer](https://github.com/afylab/flakeid-designer)) installed
+on this PC in the background, at low priority: `<its Python> <its flakeid_designer folder> --build <run folder>`. It
+builds `designer\` on the share (after each chip's copy only what is new) and exits; every designer then shows the run.
+The build's output is in `<local_root>\designer_builds\`. The designer is found through
+`%USERPROFILE%\.flakeid_designer_where.json` (written each time the designer starts on this PC), else the setting
+`designer_dir`; `designer_build: false` turns this off. Keep the designer on this PC up to date (its **Update…**).
 
 In the viewer: arrow keys move between flakes, `L` swaps the large 100x view and the map, keys `1`-`8` switch the
 100x view (natural, high contrast, ...), `I` swaps it with the flake's IR (stacking-domain) picture laid over the 100x
@@ -486,8 +490,7 @@ there are skipped):
 
     C:\FlakeID\python38\python.exe -m flakeid.scope.copyrun <run name> --settings C:\FlakeID\scan_settings.json
 
-e.g. `graphite_20261019_run_1`. When it is done the designer builds the run (restart the designer if it had already
-tried).
+e.g. `graphite_20261019_run_1`. When it is done the designer files are built on this PC, as after the scan's own copy.
 
 ### Using Stream Motion at the same time
 
