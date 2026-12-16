@@ -2,6 +2,13 @@
 
 Notable changes to FlakeIdentifier. The scan program's version is shown in its window and logs (`py-YYYY-MM-DD<letter>`).
 
+## py-2026-12-16b
+
+- **Designer files window.** Each designer build started on this PC (after a copy, or by hand) shows its progress (%,
+  step, time left) in a window that opens as the build starts; **Designer files** (main window) and **Designer
+  files...** (start screen) open it again. **Build a run...** in it builds a run folder on the share by hand (**all of
+  it again** for a whole build). Scans go on while a build runs (separate low-priority processes).
+
 ## py-2026-12-16a
 
 - **Designer files built on the microscope PC.** After every copy to the share (each chip, the end of the run, the IR

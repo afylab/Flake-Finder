@@ -31,7 +31,7 @@ import numpy as np
 from .settings import Settings, dump
 from flakeid.fieldmosaic import field_size_um, fmt_matrix, format_poly, parse_poly, plan_fields
 
-VERSION = "py-2026-12-16a"
+VERSION = "py-2026-12-16b"
 NAN = float("nan")
 RECAL_PHASES = ("100x imaging", "stacking domains")   # the phases with the "Recalibrate focus manually" button (recal_point)
 MANUAL_RETAKE = "Manual focus (retakes)"       # the 100x window's button: a retake focused by hand

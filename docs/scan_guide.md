@@ -328,6 +328,13 @@ The build's output is in `<local_root>\designer_builds\`. The designer is found 
 `%USERPROFILE%\.flakeid_designer_where.json` (written each time the designer starts on this PC), else the setting
 `designer_dir`; `designer_build: false` turns this off. Keep the designer on this PC up to date (its **Update…**).
 
+The **Designer files** window (it opens by itself as a build starts; also **Designer files** at the top of the main
+window and **Designer files...** on the start screen) lists each build started since the program opened, with its %,
+step and time left (read from its log), "waiting for the build before it", "done" or "not built" with the reason.
+**Build a run...** builds a run folder on the share by hand (**all of it again**: not only what is new), also with
+`designer_build: false`. The builds are separate low-priority processes: start the next scan while one runs (they also
+go on if the program is closed).
+
 In the viewer: arrow keys move between flakes, `L` swaps the large 100x view and the map, keys `1`-`8` switch the
 100x view (natural, high contrast, ...), `I` swaps it with the flake's IR (stacking-domain) picture laid over the 100x
 frame (graphite runs with domain images), `Esc` closes it. The designer's 100x picture (Library: View) has the same

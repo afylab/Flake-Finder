@@ -743,6 +743,8 @@ class TkUI:
         self.recal_btn = ttk.Button(top, text=RECAL_TEXT, command=self._recal)   # (shown during the 100x / IR pictures)
         self.start_btn = ttk.Button(top, text="Start screen", command=self._to_start)
         self.start_btn.pack(side="right", padx=(0, 6))
+        self.builds_btn = ttk.Button(top, text="Designer files", command=self.builds_window)   # (designerbuild's builds)
+        self.builds_btn.pack(side="right", padx=(0, 6))
         self.top_row = top
         self.ana_row = ttk.Frame(r)                       # (the analysis's progress at the end of a run: analysis_progress)
         self.ana_bar = ttk.Progressbar(self.ana_row, orient="horizontal", length=280, maximum=100)
@@ -1037,6 +1039,123 @@ class TkUI:
                 else:
                     W["eta"].configure(text="Working out the time left ...")
         self._post(f)
+
+    # ---- the designer files built on this PC (designerbuild, 2026-12-16): a window with each build's progress
+    def watch_builds(self, s):
+        """designerbuild set up from the settings s; the "Designer files" window opens as a build starts (a copy to the
+        share's, or one by hand).  The builds are separate processes at low priority: scans go on meanwhile."""
+        from . import designerbuild as DB
+        self._build_s = s
+        try:
+            DB.configure(s)
+        except Exception:
+            pass
+        DB.CONFIG["on_start"] = lambda d: self._post(self.builds_window)
+
+    BUILD_STATE = {"building": "building", "waiting": "waiting for the build before it", "done": "done",
+                   "up to date": "up to date", "failed": "not built"}
+
+    def builds_window(self, parent=None):
+        """The "Designer files" window: every build started on this PC since the program started (its %, step and time
+        left, from its log), and Build a run... (one by hand).  Shown again if open; refreshed every second."""
+        from . import designerbuild as DB
+        W = getattr(self, "_builds_win", None)
+        if W is not None and W["w"].winfo_exists():
+            W["w"].deiconify()
+            W["w"].lift()
+            return W["w"]
+        w = self._dialog("Designer files")
+        if parent is not None:
+            w.transient(parent)
+        fr = ttk.Frame(w, padding=14)
+        fr.pack(fill="both", expand=True)
+        ttk.Label(fr, text="Designer files built on this PC", font=("Segoe UI", 11, "bold")).pack(anchor="w")
+        rows = ttk.Frame(fr)
+        rows.pack(fill="both", expand=True, pady=(8, 0))
+        none = ttk.Label(rows, text="No build yet", foreground="#9a96b8")
+        bf = ttk.Frame(fr)
+        bf.pack(fill="x", pady=(12, 0))
+        full = tk.BooleanVar(value=False)
+        ttk.Button(bf, text="Build a run...", command=lambda: self._build_by_hand(w, full.get())).pack(side="left")
+        ttk.Checkbutton(bf, text="all of it again", variable=full).pack(side="left", padx=(8, 0))
+        ttk.Button(bf, text="Hide (the builds go on)", command=w.destroy).pack(side="right")
+        W = self._builds_win = dict(w=w, rows=rows, none=none, items={}, msg=ttk.Label(fr, text="", foreground="#e06c75", wraplength=520))
+        W["msg"].pack(anchor="w", pady=(6, 0))
+        mins = lambda s_: f"{s_ / 60:.0f} min" if s_ >= 90 else f"{s_:.0f} s"   # noqa: E731
+
+        def refresh():
+            if not w.winfo_exists():
+                return
+            try:
+                B = DB.builds()
+            except Exception:
+                B = []
+            if not B:
+                none.pack(anchor="w")
+            else:
+                none.pack_forget()
+            for b in B:
+                key = (b["dir"], b.get("log"))
+                it = W["items"].get(key)
+                if it is None:
+                    f = ttk.Frame(rows)
+                    first = next(iter(W["items"].values()))["f"] if W["items"] else None
+                    if first is not None:
+                        f.pack(fill="x", pady=(0, 10), before=first)
+                    else:
+                        f.pack(fill="x", pady=(0, 10))
+                    hd = ttk.Frame(f)
+                    hd.pack(fill="x")
+                    ttk.Label(hd, text=b["run"], font=("Segoe UI", 10, "bold")).pack(side="left")
+                    stl = ttk.Label(hd, text="")
+                    stl.pack(side="left", padx=(10, 0))
+                    bar = ttk.Progressbar(f, length=520, mode="determinate", maximum=100)
+                    bar.pack(fill="x", pady=(4, 2))
+                    det = ttk.Label(f, text="", foreground="#9a96b8", wraplength=520, justify="left")
+                    det.pack(anchor="w")
+                    it = W["items"][key] = dict(f=f, stl=stl, bar=bar, det=det)
+                    W["items"] = dict([(key, it)] + [(k, v) for k, v in W["items"].items() if k != key])   # (newest first)
+                st = b["state"]
+                it["stl"].configure(text=self.BUILD_STATE.get(st, st) + (f"  {b['frac'] * 100:.0f} %" if st == "building" else ""),
+                                    foreground="#e06c75" if st == "failed" else "#7ec699" if st in ("done", "up to date") else "")
+                if st == "waiting":
+                    if str(it["bar"].cget("mode")) != "indeterminate":
+                        it["bar"].configure(mode="indeterminate")
+                        it["bar"].start(40)
+                else:
+                    if str(it["bar"].cget("mode")) != "determinate":
+                        it["bar"].stop()
+                        it["bar"].configure(mode="determinate")
+                    it["bar"].configure(value=(b["frac"] or 0) * 100)
+                left = f"about {mins(b['left'])} left" if b.get("left") else ""
+                it["det"].configure(text="  ·  ".join(x for x in (b.get("step") or "", left,
+                                    mins(b["elapsed"]) if st not in ("building", "waiting") else "") if x))
+            w.after(1000, refresh)
+        refresh()
+        return w
+
+    def _build_by_hand(self, w, full=False):
+        """Build a run...: a run folder (on the share) chosen, its designer files built in the background."""
+        from tkinter import filedialog
+        from . import designerbuild as DB
+        s = getattr(self, "_build_s", None)
+        start_in = (getattr(s, "copy_results_to", "") or "") if s is not None else ""
+        d = filedialog.askdirectory(title="The run's folder on the share", initialdir=start_in or None, parent=w)
+        W = getattr(self, "_builds_win", None)
+        say = (lambda t: W["msg"].configure(text=t)) if W and W["w"].winfo_exists() else (lambda t: None)
+        if not d:
+            return
+        if not DB.is_run_dir(d):
+            say(f"{d}: not a scan run's folder")
+            return
+        if any(b["dir"] == str(Path(d)) for b in DB.running()):
+            say(f"{Path(d).name} is being built already")
+            return
+        say("")
+        msgs = []
+        p = DB.start(d, log=msgs.append, full=full, by_hand=True)
+        if p is None:
+            say(msgs[-1].strip() if msgs else "not started")
 
     def analysis_progress(self, scanner, frac, text):
         """The bar under the status line while the run waits for the analysis (100x export): frac 0..1, None (not known
@@ -1585,6 +1704,7 @@ class TkUI:
             ttk.Button(lb, text="Live view...", width=14, command=open_live).pack(side="left")
             ttk.Label(lb, text=f"  (exposure {s0.exposure_ms:g} ms, as the 10x scan)", foreground="#9a96b8").pack(side="left")
             ttk.Button(lb, text="Update...", width=10, command=lambda: (close_live(), self.update_window(scanner, w))).pack(side="left", padx=(16, 0))
+            ttk.Button(lb, text="Designer files...", width=16, command=lambda: self.builds_window(w)).pack(side="left", padx=(8, 0))
             self._start_update_bar(w, f, lambda: (close_live(), self.update_window(scanner, w)))
             self._exp_banner(w, f)
             b = ttk.Frame(f)
