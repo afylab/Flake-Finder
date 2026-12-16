@@ -2,6 +2,14 @@
 
 Notable changes to FlakeIdentifier. The scan program's version is shown in its window and logs (`py-YYYY-MM-DD<letter>`).
 
+## py-2026-12-16a
+
+- **Designer files built on the microscope PC.** After every copy to the share (each chip, the end of the run, the IR
+  pictures, a re-image, `copyrun`) the program runs the vdW Stack Designer installed on this PC with `--build <run
+  folder>` in the background (low priority, 2 workers; output in `<local_root>\designer_builds\`). The designers on
+  the other computers no longer build runs. Settings: `designer_build`, `designer_dir`, `designer_python`,
+  `designer_build_workers`. New file `flakeid/scope/designerbuild.py`.
+
 ## py-2026-12-14a
 
 - **Recalibrate focus manually.** A button left of Pause, shown during the 100x and IR pictures. At the next flake the

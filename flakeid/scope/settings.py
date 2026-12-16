@@ -405,6 +405,11 @@ class Settings:
     flat100: tuple = ()                     # ("285=C:/FlakeID/flats/flat_100x_285nm.npz", "90=...")
     keep_tiles: bool = False
     copy_results_to: str = ""               # where the results (viewers, records) are copied at the end; "" = asked
+    designer_build: bool = True             # each copy to the share ends with the run's designer files built on this PC
+                                            # (the vdW Stack Designer's --build in the background: designerbuild.py)
+    designer_dir: str = ""                  # its flakeid_designer folder; "" = found (~/.flakeid_designer_where.json, ...)
+    designer_python: str = ""               # its Python; "" = its environment (~/.flakeid_designer_venv), else this one
+    designer_build_workers: int = 2         # the build's worker processes (low priority: the scan goes on)
     upload_each_chip: bool = True           # each piece copied there as soon as its 100x export ends (the designer adds
                                             # it while the next pieces are imaged); the rest at the end
     min_targets: int = 10                   # 100x: at least this many flakes per piece, the best-scoring ones even if they

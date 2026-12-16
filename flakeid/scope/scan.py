@@ -31,7 +31,7 @@ import numpy as np
 from .settings import Settings, dump
 from flakeid.fieldmosaic import field_size_um, fmt_matrix, format_poly, parse_poly, plan_fields
 
-VERSION = "py-2026-12-14a"
+VERSION = "py-2026-12-16a"
 NAN = float("nan")
 RECAL_PHASES = ("100x imaging", "stacking domains")   # the phases with the "Recalibrate focus manually" button (recal_point)
 MANUAL_RETAKE = "Manual focus (retakes)"       # the 100x window's button: a retake focused by hand
@@ -734,7 +734,8 @@ def write_copy_done(dst, pieces, rebuild=True, of=None):
     again; else (a piece copied as its export ended, the IR pictures added at the end) it only adds what is new
     (the designer's make_designer_bundle --update).  of: the run's number of pieces while more are still to come ("partial": the
     pieces copied so far of `of`), None = the run is complete.  Also makes the run's empty afm_scans, afm_pgm and
-    flakes_updated folders."""
+    flakes_updated folders.  Then the run's designer files are built on this PC (designerbuild.start: the vdW Stack
+    Designer's --build, in the background)."""
     make_afm_scans(dst)
     try:
         d = Path(dst) / "copy_done.json"
@@ -753,7 +754,12 @@ def write_copy_done(dst, pieces, rebuild=True, of=None):
         tmp.write_text(json.dumps(old, indent=1))
         os.replace(str(tmp), str(d))
     except OSError:
-        pass
+        return
+    try:
+        from .designerbuild import start
+        start(dst)
+    except Exception as e:                               # (never stops the copy)
+        print(f"designer build not started: {type(e).__name__}: {e}")
 
 
 def write_viewer_link(path, target):
@@ -861,6 +867,11 @@ class TileWriter:
 class Scanner:
     def __init__(self, core, s: Settings, ui, log_path=None):
         self.core, self.s, self.ui = core, s, ui
+        try:                                             # (the designer files built here after each copy: designerbuild)
+            from .designerbuild import configure
+            configure(s, log=self.say)
+        except Exception:
+            pass
         self.logf = None
         self.logbuf = []
         self.stop_all = False
