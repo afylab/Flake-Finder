@@ -589,6 +589,11 @@ class TkUI:
         self.tk = tk
         dpi_aware()
         self.root = tk.Tk()
+        try:                                             # (an exception in a window callback: also in problems_log.txt)
+            from . import problems
+            problems.install(self.root)
+        except Exception:
+            pass
         self._icons = set_icon(self.root)
         self.log_fg, self.log_bg = apply_theme(self.root, theme)
         st = ttk.Style(self.root)

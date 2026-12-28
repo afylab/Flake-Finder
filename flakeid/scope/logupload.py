@@ -6,7 +6,8 @@ What and when (in a background thread; a failure is one line in the log, never a
   - at the program's start: what is new since the last upload in C:/FlakeScans/crash_log.txt (only when it holds a
     crash: "Fatal Python error" / "Windows fatal exception"), flakeid_console_log.txt and mm_startup_log.txt (read
     before Micro-Manager starts it afresh): the previous session's end, also when Python crashed;
-  - at the end of every job: the job's own log (<run>_log.txt), and what is new in the three logs above;
+  - at the end of every job: the job's own log (<run>_log.txt), and what is new in the three logs above and in
+    problems_log.txt (every problem of every run, one per line: problems.py);
   - when a run's background export ends: its analysis_log.txt.
 Each file at most LOG_MAX_BYTES (its end).  Tokens that look like GitHub / Slack ones are blanked out first.
 
@@ -82,7 +83,7 @@ def _clip(b):
     return head + b.decode("utf-8", "replace")
 
 
-def new_parts(s, names=("crash_log.txt", "flakeid_console_log.txt", "mm_startup_log.txt")):
+def new_parts(s, names=("crash_log.txt", "flakeid_console_log.txt", "mm_startup_log.txt", "problems_log.txt")):
     """[(name, text, size)] of what is new in the program's own logs since the last upload (a log that is shorter than
     what was sent was started afresh: all of it).  The crash log only when its new part holds a crash."""
     st, out = _read_state(s), []

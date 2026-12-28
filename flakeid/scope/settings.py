@@ -78,6 +78,8 @@ class Settings:
     stage_limits_um: object = None
     stage_limit_learn: bool = True
     stage_limit_margin_um: float = 20.0
+    stage_lost_um: float = 1000.0           # the stage standing this far outside its travel at the start: its position is
+                                            # lost (not initialized in Oasis), the scan stops there with that message (0: no check)
     step_frac: float = 0.80
     dark: float = 128.0                     # black level at 12 bit (RAW16), scaled to the bit depth
     M: tuple = ((-1.0905, -0.0067), (0.0066, -1.0917))   # 10x pixel -> stage um (stage that centres pixel p = stage + M (p - c))
