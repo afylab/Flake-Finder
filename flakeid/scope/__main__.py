@@ -197,6 +197,11 @@ def claim_instance(local_root, state=""):
 def main(argv=None):
     logp = launched_directly()
     crash = enable_crash_log()
+    try:                                                 # (exceptions nobody catches: also in problems_log.txt)
+        from . import problems
+        problems.install()
+    except Exception:
+        pass
     from . import logupload                              # (where these logs are: copied to GitHub, logupload.py)
     if logp is not None:
         logupload.LOGS["flakeid_console_log.txt"] = logp
@@ -209,6 +214,11 @@ def main(argv=None):
     except BaseException as e:
         import traceback
         traceback.print_exc()
+        try:
+            from . import problems
+            problems.record("the scan program stopped with an error\n" + traceback.format_exc(), source="program")
+        except Exception:
+            pass
         if logp is not None:                             # (no console to show it: a message box)
             try:
                 import tkinter

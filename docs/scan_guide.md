@@ -525,6 +525,29 @@ screen is open (or the window waits after a job) **Stream Motion** can use the c
 **Microscope not connected** window says so: close Stream Motion, then press **Try again** (**Cancel** goes back to
 the start screen). The stage keeps its coordinates when the microscope is closed and opened again.
 
+### "Need to initialize the stage" (stage problem at the start of a job)
+
+The stage controller forgets where the stage is when it is switched off; until the stage is initialized its readout
+is wrong (for example a negative Y). The program checks this at the start of every job, before the chips are defined:
+if the stage reports a position outside its own travel (`stage_limits.json`, or `stage_limits_um` in the settings) by
+more than 1 mm (`stage_lost_um`), the job stops with **Chip scan: stage problem** and says so. Open **Oasis**, in the
+**Stage** tab press **Initialize stage**, then start the job again.
+
+Before version py-2026-12-28a such a job went on: every chip failed right after the Chips window (`piece ... FAILED:
+beyond the stage's travel` in the log), the run ended in a minute with nothing scanned, and the **Designer files**
+window showed the empty run as *not built* (`RuntimeError: no piece results ...`). That *not built* was only a
+consequence; the empty run folder on the share can be deleted.
+
+### Finding out what went wrong: the problems log
+
+Every problem the program logs (an error, a failed or skipped chip, a stage or focus limit, a failed autofocus, a
+designer build that failed, an exception) is also written, one per entry, with the date, the PC, the program's version
+and the run, to **`C:\FlakeScans\problems_log.txt`** (every run, the newest at the end). A run that had a problem
+also gets **`<run>_problems.txt`** next to its log, copied to the run's folder on the share with the results. A job
+that stops with a problem before its chips are defined (so before the run has a name) leaves its log and its problems
+in `C:\FlakeScans\jobs_without_run\`. With the log upload on (Part 4), what is new in `problems_log.txt` goes to the
+logs repository too. Look there first; the run's full log has the details around each entry.
+
 ### The program does not start, or a job does not connect
 
 While it opens the microscope a **Connecting to the microscope** window shows the time so far and Micro-Manager's
@@ -959,7 +982,7 @@ copy a folder of `C:\FlakeID\update_backups\` over `C:\FlakeID\FlakeIdentifier\`
 be looked at from anywhere. It is off unless a token file is present (below). `log_upload_repo` in the settings names
 the repository (the default is the lab's **afylab/flakeid-logs**; point it at your own). The logs are copied at the start
 (what is new in `C:\FlakeScans\crash_log.txt` when Python crashed, `flakeid_console_log.txt` and Micro-Manager's `mm_startup_log.txt` of the previous session), at the end of
-every job (the job's own log, and what is new in those three) and when a background export ends (its
+every job (the job's own log, and what is new in those three and in `problems_log.txt`) and when a background export ends (its
 `analysis_log.txt`). They go to `<PC name>/<date>/<time>_<what>_<log>.txt`, only what is new each time, at most 3 MB
 per file; anything that looks like a GitHub or Slack token is blanked out. A failed copy is one line in the log and is
 tried again next time.
@@ -987,7 +1010,8 @@ with a token.
 | `local_root` | where images are written on the PC | `C:/FlakeScans` |
 | `copy_results_to` | results folder (empty = asked at each run) | empty |
 | `ui_theme` | window look | `"dark"`, `"light"` or `"native"` |
-| `designer_build` | after each copy to the share, build the run's designer files on this PC | `true` |
+| `designer_build` | after each copy to the share, build the run's designer files on this PC (not for a run without a scanned chip) | `true` |
+| `stage_lost_um` | the stage this far outside its travel at the start of a job: its position is lost, the job stops and asks for Initialize stage (0: no check) | `1000` |
 | `designer_dir`, `designer_python` | the designer's `flakeid_designer` folder and its Python (empty: found by themselves, see [The designer on this PC](#the-designer-on-this-pc)) | empty |
 | `designer_build_workers` | worker processes of a designer build (low priority: the scan goes on) | 2 |
 | `domain_*` | IR camera, offsets and exposure for stacking domains | from the domain test |
@@ -1286,6 +1310,9 @@ camera is rotated or remounted, the scans no longer stitch correctly and `M` mus
 | what | where / command |
 |---|---|
 | a run's full log | `C:\FlakeScans\<name>_run_<n>_log.txt` (also copied with the results) |
+| a run's problems only (made when it had one) | `C:\FlakeScans\<name>_run_<n>_problems.txt` (also copied with the results) |
+| every problem of every run, the newest at the end | `C:\FlakeScans\problems_log.txt` |
+| a job that stopped with a problem before its chips were defined | `C:\FlakeScans\jobs_without_run\<date>_<time>_<job>_log.txt` |
 | the program's console output when started from the shortcut | `C:\FlakeScans\flakeid_console_log.txt` |
 | installation check | `run_flakeid.bat check` |
 | Micro-Manager devices without the GUI | `run_flakeid.bat mmtest` |

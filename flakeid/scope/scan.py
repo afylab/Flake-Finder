@@ -28,10 +28,11 @@ from pathlib import Path
 
 import numpy as np
 
+from . import problems as _problems
 from .settings import Settings, dump
 from flakeid.fieldmosaic import field_size_um, fmt_matrix, format_poly, parse_poly, plan_fields
 
-VERSION = "py-2026-12-16c"
+VERSION = "py-2026-12-28a"
 NAN = float("nan")
 RECAL_PHASES = ("100x imaging", "stacking domains")   # the phases with the "Recalibrate focus manually" button (recal_point)
 MANUAL_RETAKE = "Manual focus (retakes)"       # the 100x window's button: a retake focused by hand
@@ -874,6 +875,12 @@ class Scanner:
             pass
         self.logf = None
         self.logbuf = []
+        self.log_path = None
+        self.probuf = []                                 # problem lines said before the log was opened (problems.py)
+        try:
+            _problems.configure(getattr(s, "local_root", None), VERSION)
+        except Exception:
+            pass
         self.stop_all = False
         self.z_shift = 0.0                               # (the focus moved during a pause: added to every Z sent; pause_now)
         self.last_af = {}                                # objective is 100x -> (x, y, z) of the last focus found (pause_now)
@@ -930,6 +937,19 @@ class Scanner:
             self.logf.write(line); self.logf.flush()
         else:
             self.logbuf.append(line)
+        try:                                             # (also in problems_log.txt and <run>_problems.txt: problems.py)
+            if _problems.is_problem(msg):
+                if getattr(self, "log_path", None) is None:
+                    self.probuf.append((time.strftime("%Y-%m-%d %H:%M:%S"), msg))
+                else:
+                    _problems.record(msg, run=self.problems_run(), local_root=getattr(self.s, "local_root", None),
+                                     run_path=_problems.run_file(self.log_path))
+        except Exception:                                # (never a reason for a scan to stop)
+            pass
+
+    def problems_run(self):
+        """The run's name in the problems log: its log's name without _log."""
+        return re.sub(r"_log$", "", Path(self.log_path).stem) if self.log_path else (getattr(self.s, "name", "") or "")
 
     def open_log(self, path, append=False):
         if self.logf:
@@ -939,6 +959,10 @@ class Scanner:
         self.log_path = Path(path)                       # (copied to GitHub at the end of the job: logupload.py)
         self.logf.write("".join(self.logbuf)); self.logf.flush()
         self.logbuf = []
+        buf, self.probuf = getattr(self, "probuf", []), []
+        for when, msg in buf:                            # (problems said before the log had its name)
+            _problems.record(msg, run=self.problems_run(), local_root=getattr(self.s, "local_root", None),
+                             run_path=_problems.run_file(self.log_path), when=when)
 
     def fail(self, msg):
         self.say("ERROR: " + msg)
@@ -1244,9 +1268,38 @@ class Scanner:
         g = lambda v: "?" if v is None else f1(v)                # noqa: E731
         return f"(x {g(b[0])} .. {g(b[1])}, y {g(b[2])} .. {g(b[3])} um)"
 
+    def stage_lost_by(self, x, y):
+        """How far (um) the position x, y lies outside the stage's known travel (0: inside, or no limit known)."""
+        b = self.stage_box()
+        return max([0.0] + [d for d in ((b[0] - x) if b[0] is not None else None, (x - b[1]) if b[1] is not None else None,
+                                         (b[2] - y) if b[2] is not None else None, (y - b[3]) if b[3] is not None else None)
+                            if d is not None])
+
+    def stage_position_check(self, x, y):
+        """The stage stands where its own travel does not reach (stage_limits_um / the limits learned at its ends), by
+        more than stage_lost_um: its position is lost (the controller switched on, or Oasis started, without Initialize
+        stage).  Stops here, before the stage moves and before the chips are defined.  Before (2026-12-24, 12-28: the
+        readout -11.9 mm in y, the travel from 0.8 mm) the self-test passed, every chip then failed "beyond the stage's
+        travel" right after the Chips window, the run ended with nothing scanned and the Designer files window showed
+        "not built".  stage_lost_um 0: no check."""
+        tol = float(getattr(self.s, "stage_lost_um", 0.0) or 0.0)
+        if tol <= 0 or isnan(x) or isnan(y):
+            return
+        d = self.stage_lost_by(x, y)
+        if d <= tol:
+            return
+        m = (f"stage self-test failed: the stage reports {f1(x)}, {f1(y)} um, {d / 1000.0:.1f} mm outside its own travel "
+             f"{self.box_text()}.  It has lost its position (the stage controller was switched on, or Oasis started, without "
+             f"initializing the stage): no chip can be scanned like this.\n\n{STAGE_INIT_MSG}\n\nThen start the scan again.\n\n"
+             f"(If this still shows after initializing the stage: the remembered limits are wrong; delete "
+             f"{Path(self.s.local_root) / 'stage_limits.json'} and start again.)")
+        self.ui.message("Chip scan: stage problem", m)
+        raise self.fail(m)
+
     def stage_self_test(self):
         c = self.core
         x0, y0 = c.getXPosition(self.xy), c.getYPosition(self.xy)
+        self.stage_position_check(x0, y0)
         for dx, dy in ((0, 0), (self.s.selftest_um, 0), (0, self.s.selftest_um), (0, 0)):
             tx, ty = x0 + dx, y0 + dy
             c.setXYPosition(self.xy, tx, ty); c.waitForDevice(self.xy)
@@ -3443,11 +3496,25 @@ class Scanner:
         self.upload_thread = threading.Thread(target=self.upload, name="upload results")
         self.upload_thread.start()
 
+    def save_early_log(self):
+        """A job that ended with a problem before its log had a name (stopped in the set-up: the stage self-test, the
+        exposure check; the run's log is opened once the chips are defined): what it said is written to
+        <local_root>/jobs_without_run/<date>_<time>_<mode>_log.txt (and its problems next to it), instead of being lost
+        (2026-12-28).  A job cancelled in the set-up without a problem leaves no file."""
+        if self.log_path is not None or not self.logbuf or not getattr(self, "probuf", None):
+            return
+        try:
+            d = Path(getattr(self.s, "local_root", "") or "C:/FlakeScans") / "jobs_without_run"
+            self.open_log(d / f"{time.strftime('%Y%m%d_%H%M%S')}_{self.s.mode}_log.txt")
+        except Exception:
+            pass
+
     def end_early(self, ok):
         """The end of a job (the window's job loop, after run()): stopped, or an error at any point (e.g. during the 100x
         imaging).  The run file then says "stopped", so the analysis puts the 100x pictures taken so far into every
         piece's viewer (each viewer has all its flakes), and the export is waited for and the results copied as after a
         full run.  ok (run() ended normally) and not stopped: nothing to do."""
+        self.save_early_log()
         if not self.manifest or (ok and not self.stop_all) or getattr(self, "manifest_state", "") in ("done", "stopped"):
             return
         try:
@@ -3514,6 +3581,19 @@ class Scanner:
         except Exception:
             pass
 
+    def harvest_analysis_problems(self):
+        """The problem lines of this run's analysis_log.txt into the problems log and <run>_problems.txt (problems.py),
+        once, before the results are copied to the share."""
+        if getattr(self, "_ana_harvested", False) or not getattr(self, "analysis_out", None):
+            return
+        self._ana_harvested = True
+        try:
+            _problems.harvest(Path(self.analysis_out) / "analysis_log.txt", run=self.problems_run(),
+                              local_root=getattr(self.s, "local_root", None),
+                              run_path=_problems.run_file(self.log_path) if self.log_path else None)
+        except Exception:
+            pass
+
     def _lower_priority(self, proc):
         """The background export below normal priority (its worker processes started from now on inherit it): the next
         scan's live analysis comes first."""
@@ -3532,6 +3612,7 @@ class Scanner:
         sent and unchanged are not copied again."""
         s = self.s
         self.stop_piece_uploads()
+        self.harvest_analysis_problems()
         if not s.copy_results_to or getattr(self, "run_label", None) is None:
             if s.remeasure_from and getattr(self, "analysis_out", None):
                 self.remeasure_results(Path(self.analysis_out))
@@ -4818,6 +4899,7 @@ class Scanner:
             what = "beyond the stage's travel: " if isinstance(e, StageLimit) else ""
             self.say(f"  piece {s.name} FAILED: {what}{e}  (going on with the next piece)")
             pc["state"] = "failed"
+            pc["why"] = f"{what}{e}"
         self.piece_focus.append(((self.fa, self.fb, self.fc), self.FQ))
         self.__dict__.setdefault("piece_surface", {})[pi] = self.FS
         if self.manifest:
@@ -5626,6 +5708,11 @@ class Scanner:
                                  name=nm, dir=self.run_dir, piece=i))
             self.say("")
             self.say(f"==== scans finished: {len(scanned)} of {len(self.pieces)} pieces scanned; target lists ready for {ready}")
+            if self.pieces and not scanned:
+                # (nothing to image, nothing for the designer: said in so many words, with each piece's reason)
+                why = "; ".join(f"{p['name']}: {p.get('why') or 'failed'}" for p in self.pieces)
+                self.say(f"  NO piece was scanned ({why}): no 100x images, no viewer and no designer files for this run")
+                self.alert(f"No chip was scanned ({why}).  See the scan program's log.")
             if scanned and s.objective_prompt and (s.objective_positions or {}).get("100x") and self.nose is not None:
                 ok = self.wait_objective("100x", f"All pieces are scanned ({len(scanned)} of {len(self.pieces)}).  Target lists ready: "
                                          f"{ready} of {len(scanned)}.\n\nSwitch to the 100x objective now, without changing the focus.  "

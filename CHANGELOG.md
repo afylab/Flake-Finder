@@ -2,6 +2,26 @@
 
 Notable changes to FlakeIdentifier. The scan program's version is shown in its window and logs (`py-YYYY-MM-DD<letter>`).
 
+## py-2026-12-28a
+
+- **A stage that lost its position stops the job at once.** After the stage controller was switched on without
+  **Initialize stage** (Oasis), its readout is wrong (2026-12-24 and 12-28: Y = -11.9 mm, the travel starts at 0.8 mm).
+  The self-test passed, every chip then failed `beyond the stage's travel` right after the Chips window, and the run
+  ended within a minute with nothing scanned. Now the self-test first checks that the stage stands within its known
+  travel (`stage_limits_um` / the learned `stage_limits.json`): more than `stage_lost_um` (1 mm) outside, the job stops
+  before the stage moves and before the chips are defined, with the *Need to initialize the stage* message.
+- **No designer build for a run without results.** A run in which no chip was scanned was still handed to the
+  designer, whose build ended with `RuntimeError: no piece results ...`: the Designer files window showed it as *not
+  built*, which looked like the cause. Such a run is no longer built (the log says *nothing to build*); **Build a
+  run...** by hand still tries. A run that ends with no chip scanned says so in the log, with each chip's reason, and
+  alerts the operator.
+- **Problems log.** Every problem line of the scan's log, of the analysis' log, a failed designer build and any
+  uncaught exception is also written to `C:\FlakeScans\problems_log.txt` (date, PC, version, run) and to
+  `<run>_problems.txt` next to the run's log (copied to the share with it); `problems_log.txt` is uploaded with the
+  other logs. A job that stops with a problem before its chips are defined used to leave no log at all: its lines now
+  go to `C:\FlakeScans\jobs_without_run\`. New file `flakeid/scope/problems.py`; test
+  `tools/mm_mock/run_mock_stagelost.py`.
+
 ## py-2026-12-16c
 
 - The window showing the copy of a run to the share opens at the top right of the screen (a second one below it).

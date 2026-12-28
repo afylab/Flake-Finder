@@ -103,6 +103,11 @@ def start(run_dir, log=None, full=False, by_hand=False):
     if not CONFIG["on"] and not by_hand:
         return None
     d = str(Path(run_dir))
+    if not by_hand and not has_pieces(d):
+        # a run with no chip's results (every chip failed or was skipped): nothing to build.  The designer's --build
+        # ended there with "RuntimeError: no piece results ..." and the window showed the run "not built" (2026-12-28)
+        log(f"  designer files of {Path(d).name}: nothing to build (no chip of this run has results)")
+        return None
     alive = [p for p in _PROCS.get(d, []) if p.poll() is None]
     _PROCS[d] = alive
     if len(alive) >= 2:
@@ -213,13 +218,41 @@ def status(b):
 
 
 def builds():
-    """Every build started here (newest first), with its status()."""
-    return [status(b) for b in reversed(_BUILDS)]
+    """Every build started here (newest first), with its status().  A build seen failed goes into the problems log
+    once (problems.py)."""
+    out = [status(b) for b in reversed(_BUILDS)]
+    for b, st in zip(reversed(_BUILDS), out):
+        if st["state"] == "failed" and not b.get("reported"):
+            b["reported"] = True
+            try:
+                from . import problems
+                problems.record(f"designer files of {st['run']} not built: {st['step']} (run folder {st['dir']}; build log "
+                                f"{st['log']})", run=st["run"], source="designer build")
+            except Exception:
+                pass
+    return out
 
 
 def running():
     """The builds still running (their processes)."""
     return [b for b in _BUILDS if b.get("proc") is not None and b["proc"].poll() is None]
+
+
+def has_pieces(d):
+    """Does the run folder d hold a chip's results (a viewer: what the designer builds from; as its
+    make_designer_bundle.piece_dirs)?  True when the folder cannot be read (the build then says why)."""
+    def is_piece(q):
+        return ((q / "index.html").is_file() and (q / "data").is_dir()) or any(q.glob("*_viewer/index.html"))
+    d = Path(d)
+    try:
+        if is_piece(d):
+            return True
+        for base in (d, d / "results"):
+            if base.is_dir() and any(q.is_dir() and is_piece(q) for q in base.iterdir()):
+                return True
+        return False
+    except OSError:
+        return True
 
 
 def is_run_dir(d):
