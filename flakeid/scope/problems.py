@@ -26,7 +26,7 @@ from pathlib import Path
 
 NAME = "problems_log.txt"
 MAX_CHARS = 6000                                     # (of one entry: a traceback's end is what matters)
-MARKS = re.compile(r"ERROR|FAILED|Traceback \(most recent|\b[Ff]ailed\b|\bstopped: |\bNOT \b|\bNO \b|did not arrive|"
+MARKS = re.compile(r"ERROR|FAILED|WARNING|FOCUS JUMP|Traceback \(most recent|\b[Ff]ailed\b|\bstopped: |\bNOT \b|\bNO \b|did not arrive|"
                    r"not readable|timed out|\bcould not\b|\bnot copied\b|\bnot sent\b|beyond the stage's travel|"
                    r"travel ends at|drive stops|\b[Cc]rash|Error: |Exception: ")
 NOT_MARKS = re.compile(r"self-test passed")           # (lines that match by a word but report nothing wrong)
