@@ -32,7 +32,7 @@ from . import problems as _problems
 from .settings import Settings, dump
 from flakeid.fieldmosaic import field_size_um, fmt_matrix, format_poly, parse_poly, plan_fields
 
-VERSION = "py-2026-12-28a"
+VERSION = "py-2026-12-29a"
 NAN = float("nan")
 RECAL_PHASES = ("100x imaging", "stacking domains")   # the phases with the "Recalibrate focus manually" button (recal_point)
 MANUAL_RETAKE = "Manual focus (retakes)"       # the 100x window's button: a retake focused by hand
@@ -1288,9 +1288,11 @@ class Scanner:
         d = self.stage_lost_by(x, y)
         if d <= tol:
             return
-        m = (f"stage self-test failed: the stage reports {f1(x)}, {f1(y)} um, {d / 1000.0:.1f} mm outside its own travel "
-             f"{self.box_text()}.  It has lost its position (the stage controller was switched on, or Oasis started, without "
-             f"initializing the stage): no chip can be scanned like this.\n\n{STAGE_INIT_MSG}\n\nThen start the scan again.\n\n"
+        # (the first line short: it is the window's status line after the stop)
+        m = (f"stage self-test failed: the stage has lost its position (initialize it in Oasis).\n\n{STAGE_INIT_MSG}\n\n"
+             f"Then start the scan again.\n\nWhy: the stage reports {f1(x)}, {f1(y)} um, {d / 1000.0:.1f} mm outside its own travel "
+             f"{self.box_text()}.  That happens when the stage controller was switched on, or Oasis started, without "
+             f"initializing the stage; no chip can be scanned like this.\n\n"
              f"(If this still shows after initializing the stage: the remembered limits are wrong; delete "
              f"{Path(self.s.local_root) / 'stage_limits.json'} and start again.)")
         self.ui.message("Chip scan: stage problem", m)

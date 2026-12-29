@@ -475,6 +475,16 @@ def contact_of(r):
     return dict(name=r.get("shown") or r.get("name") or "", how="")
 
 
+def status_line(text, n=160):
+    """The first line of a message, at most n characters, for the window's status line (the whole message is in the
+    log below it and in its own window)."""
+    t = str(text).strip()
+    first = t.splitlines()[0].strip() if t else ""
+    if first == t and len(first) <= n:
+        return first
+    return first[:n].rstrip() + " ..."
+
+
 class AutoUI:
     """No windows: answers every question itself.  With a simulated microscope (flakeid.scope.mock) the mock* methods
     stand in for the user (focusing, changing the objective, blocking the light), as in the BeanShell simulator runs."""
@@ -734,8 +744,10 @@ class TkUI:
             ttk.Label(top, image=self._logo).pack(side="left", padx=(0, 8))
         except Exception:
             pass
-        self.status = ttk.Label(top, text="starting ...", anchor="w", font=("Segoe UI", 11, "bold"))
-        self.status.pack(side="left", fill="x", expand=True)
+        # (wrapped: a long status, e.g. the reason a job stopped, made the window wider than the screen and put its
+        # buttons out of reach, 2026-12-29)
+        self.status = ttk.Label(top, text="starting ...", anchor="w", font=("Segoe UI", 11, "bold"), justify="left",
+                                wraplength=max(360, r.winfo_screenwidth() - 1000))
         self.stop_btn = ttk.Button(top, text="Stop the scan", command=self._stop)
         self.stop_btn.pack(side="right")
         # Pause: the scan stops at its next safe point (a few seconds) for pictures in between, and goes on with Resume
@@ -750,6 +762,8 @@ class TkUI:
         self.start_btn.pack(side="right", padx=(0, 6))
         self.builds_btn = ttk.Button(top, text="Designer files", command=self.builds_window)   # (designerbuild's builds)
         self.builds_btn.pack(side="right", padx=(0, 6))
+        self.status.pack(side="left", fill="x", expand=True)   # (packed last: the buttons keep their place, the status
+                                                               # takes what is left of the row)
         self.top_row = top
         self.ana_row = ttk.Frame(r)                       # (the analysis's progress at the end of a run: analysis_progress)
         self.ana_bar = ttk.Progressbar(self.ana_row, orient="horizontal", length=280, maximum=100)
@@ -3921,7 +3935,7 @@ class TkUI:
                     self.progress(sc, "finished")
                     ok = True
                 except Stop as e:
-                    self.progress(sc, f"stopped: {e}")
+                    self.progress(sc, "stopped: " + status_line(e))
                     sc.say(f"stopped: {e}")
                     from .scan import STAGE_INIT_MSG
                     if STAGE_INIT_MSG in str(e) and "self-test" not in str(e):     # (the self-test showed its own)
@@ -3929,7 +3943,7 @@ class TkUI:
                 except Exception as e:
                     import traceback
                     sc.say("ERROR: " + "".join(traceback.format_exception(type(e), e, e.__traceback__)))
-                    self.progress(sc, f"failed: {type(e).__name__}: {e}")
+                    self.progress(sc, "failed: " + status_line(f"{type(e).__name__}: {e}"))
                 finally:
                     try:                                    # (stopped or failed: every viewer still made and copied)
                         sc.end_early(ok)

@@ -2,6 +2,13 @@
 
 Notable changes to FlakeIdentifier. The scan program's version is shown in its window and logs (`py-YYYY-MM-DD<letter>`).
 
+## py-2026-12-29a
+
+- **A stopped job no longer widens the window.** The reason a job stopped is shown in the window's status line; a
+  long, several-line reason (the stage self-test's) made the window wider than the screen, its **Start screen** and
+  **Close** buttons out of reach. The status line now shows the first line only and wraps; the whole message is in the
+  log below it and in its own window. The lost-stage message starts with a short first line.
+
 ## py-2026-12-28a
 
 - **A stage that lost its position stops the job at once.** After the stage controller was switched on without

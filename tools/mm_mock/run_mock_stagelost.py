@@ -29,7 +29,7 @@ from flakeid.scope import problems  # noqa: E402
 from flakeid.scope.mock import MockCore  # noqa: E402
 from flakeid.scope.scan import STAGE_INIT_MSG, Scanner, Stop  # noqa: E402
 from flakeid.scope.settings import load  # noqa: E402
-from flakeid.scope.ui import AutoUI  # noqa: E402
+from flakeid.scope.ui import AutoUI, status_line  # noqa: E402
 
 LIMITS = [116.4, 69242.6, 762.8, 51071.8]               # the microscope's learned travel (those runs' logs)
 LOST = (10306.9, -11886.5)                              # where the stage said it was, 2026-12-28
@@ -90,6 +90,10 @@ def main():
     check("lost stage (10306.9, -11886.5): stopped", stopped)
     check("... with the Initialize stage message", STAGE_INIT_MSG in msg and "outside its own travel" in msg, msg.splitlines()[0][:110] if msg else "")
     check("... says 12.6 mm outside", "12.6 mm" in msg)
+    check("... its first line is short (it becomes the window's status line)", 0 < len(msg.splitlines()[0]) <= 100, msg.splitlines()[0])
+    check("status_line: the first line only, clipped; a short one as it is",
+          status_line(msg) == msg.splitlines()[0] + " ..." and len(status_line("x" * 400)) <= 164 and status_line("short") == "short"
+          and status_line("") == "")
     check("... before the stage moved", not moved)
     check("... the window's job loop shows no second message (\"self-test\" in the text)", "self-test" in msg)
     stopped, msg, moved = self_test(out / "b", (-5718.5, -11243.8))
