@@ -32,7 +32,7 @@ from . import problems as _problems
 from .settings import Settings, dump
 from flakeid.fieldmosaic import field_size_um, fmt_matrix, format_poly, parse_poly, plan_fields
 
-VERSION = "py-2026-12-30a"
+VERSION = "py-2026-12-30b"
 NAN = float("nan")
 RECAL_PHASES = ("100x imaging", "stacking domains")   # the phases with the "Recalibrate focus manually" button (recal_point)
 MANUAL_RETAKE = "Manual focus (retakes)"       # the 100x window's button: a retake focused by hand
@@ -5962,7 +5962,7 @@ class Scanner:
             self.coord_refs[(self.s.name, Path(fn).stem)] = dict(
                 piece=self.s.name, label=lab, stem=Path(fn).stem, flake_id=int(m.group(1)) if m else len(self.coord_refs) + 1,
                 x=float(x), y=float(y), z=float(z), focus=how, picture=str(f), um_px=float(np.sqrt(abs(np.linalg.det(np.asarray(Mf, float))))) / 9.54,
-                frame_wh=[g8.shape[1], g8.shape[0]], t=time.time())
+                frame_wh=[g8.shape[1], g8.shape[0]], t=time.time(), nj=len(self.focus_jumps))
         except Exception as e:
             self.say(f"    (not kept for the first-flake check: {type(e).__name__}: {e})")
 
@@ -6022,6 +6022,16 @@ class Scanner:
         except Exception:
             pass
 
+    def jumps_since(self, nj):
+        """How far the focus has moved (um) since a picture taken when nj focus jumps had been found (the 100x imaging's
+        FOCUS JUMPs: the coarse knob touched, the focus drive slipping): the sum of the jumps after it.  A flake visited
+        again later (the first-flake check, the IR pictures) is in focus at its picture's Z plus this.  2026-12-29: a
+        -509 um jump on the fourth chip, then every IR picture of the run blank: taken at the heights of before it."""
+        try:
+            return float(sum(j["jump"] for j in self.focus_jumps[int(nj):]))
+        except Exception:
+            return 0.0
+
     def first_flake_check(self):
         """After the 100x imaging (py-2026-11-16a; it replaces the coordinate check's passes over every picture): the
         run's first 100x picture (its first focused one, else its very first: coord_ref) is visited again at the stage
@@ -6049,7 +6059,10 @@ class Scanner:
             self.ui.progress(self, f"first-flake check: {v['name']}")
             self.approach_to(float(q[0]), float(q[1]))
             if self.has_z:
-                self.set_z(v["z"])
+                dzj = self.jumps_since(v.get("nj", len(self.focus_jumps)))
+                if abs(dzj) > 0.5:
+                    self.say(f"    the focus moved by {f1(dzj)} um since that picture (focus jumps): looked for at Z {f3(v['z'] + dzj)}")
+                self.set_z(v["z"] + dzj)
             a = self.find100(v, None, q, 1, wd, by_hand=False, autofocus=True)
         except StageLimit as e:
             self.say(f"  (the stage cannot go there: {e})")
@@ -7928,7 +7941,7 @@ class Scanner:
             pf = None if P.get("chip_tilt") else fit_plane([q for q in P.get("focused") or []][-30:])
             tilt = tuple(P["chip_tilt"]) if P.get("chip_tilt") else ((float(pf[0]), float(pf[1])) if pf is not None else None)
             self.domain_list.append(dict(q=(x, y, zz, th), label=lab, piece=s.name, dir=out_dir, how=how, poly=getattr(t, "poly", None),
-                                         tilt=tilt))
+                                         tilt=tilt, nj=len(self.focus_jumps)))
         # (the target's position in its list, not where the stage went: the re-centring carried from the flakes before
         # moves that; the final list's flakes are compared with these, new_only: 20261027_run_6 imaged 14 flakes twice)
         P["imaged"].append((float(t[0]), float(t[1])))
@@ -8227,6 +8240,7 @@ class Scanner:
         self.move_box = (Q[:, 0].min() + off_xy[0] - mg, Q[:, 0].max() + off_xy[0] + mg, Q[:, 1].min() + off_xy[1] - mg, Q[:, 1].max() + off_xy[1] + mg)
         dom_offs = []
         cur, didx, nD, nDok, stopD, ddir, no_askD = "", None, 0, 0, False, None, False
+        fail_run, n_hand, moved_said = 0, 0, set()       # IR flakes in a row without a focus; focused by hand after such a row
         dmos = {}                                        # the IR mosaic index (mosaic_ir): its file, piece
         try:
             for k, e in enumerate(self.domain_list):
@@ -8234,6 +8248,13 @@ class Scanner:
                     break
                 self.pause_point()
                 q, lab, how100 = e["q"], e["label"], e["how"]
+                dzj = self.jumps_since(e.get("nj", len(self.focus_jumps)))
+                if abs(dzj) > 0.5:                       # (the focus moved after this flake's 100x picture: its height now)
+                    q = (q[0], q[1], q[2] + dzj, q[3])
+                    if e["piece"] not in moved_said:
+                        moved_said.add(e["piece"])
+                        self.say(f"  the focus moved by {f1(dzj)} um after the 100x pictures of {e['piece']} (focus jumps): its IR "
+                                 "pictures are looked for that much from their 100x heights")
                 if cur != e["piece"]:
                     if didx:
                         didx.close()
@@ -8274,14 +8295,27 @@ class Scanner:
                             if r[2] and abs(r[0] - zg) > s.domain_max_dev_um:
                                 r = (zg, r[1], False)
                     ratio = r[1]
+                    fail_run = 0 if r[2] else fail_run + 1
+                    # several IR flakes in a row without a focus: the IR pictures are not where the scan expects them (the
+                    # focus moved, the IR light path is not in); the operator is asked once more, whatever was focused
+                    # before (2026-12-29: a chance "focus" at the first flake, then 81 blank pictures and no question)
+                    lost_ir = int(s.domain_fail_ask or 0) > 0 and fail_run >= int(s.domain_fail_ask)
                     if r[2]:
                         how = "auto"
-                    elif self.ask_on_fail(len(dom_offs)) and self.ui.can_ask and (s.focus_dialog_repeat or not no_askD):
+                    elif (self.ask_on_fail(len(dom_offs)) or lost_ir) and self.ui.can_ask and (s.focus_dialog_repeat or not no_askD):
                         self.set_z(zg)
-                        self.alert(f"Autofocus failed on {lab} (domain camera): focus by hand within {int(s.focus_dialog_timeout_s)} s.")
-                        a = self.ask_focus(f"{cur} domains", f"Autofocus failed on {lab} (domain camera). Focus by hand?", s.focus_dialog_timeout_s)
+                        if lost_ir:
+                            self.say(f"    WARNING: {fail_run} IR flakes in a row without a focus: the operator is asked to focus this one by hand")
+                        why = (f"{fail_run} IR pictures in a row found no focus (the last ones are probably blank): the focus has moved, "
+                               "or the IR objective / camera / filters are not all in.  Focus this flake by hand"
+                               if lost_ir else f"Autofocus failed on {lab} (domain camera). Focus by hand?")
+                        self.alert((f"IR pictures: {fail_run} in a row without a focus" if lost_ir else f"Autofocus failed on {lab} (domain camera)")
+                                   + f": focus by hand within {int(s.focus_dialog_timeout_s)} s.")
+                        a = self.ask_focus(f"{cur} domains", why + (f" ({lab})." if lost_ir else ""), s.focus_dialog_timeout_s)
                         if a == 0:
                             how = "manual"
+                            if lost_ir:                    # (what was known before did not lead to a focus: from this one on)
+                                dom_offs, fail_run, n_hand = [], 0, n_hand + 1
                         elif a == 2:
                             stopD = True
                         elif a == 3:
@@ -8302,7 +8336,7 @@ class Scanner:
                     continue
                 zz = self.z_read()
                 off = zz - q[2]
-                if how != "predicted" and how100 != "predicted":
+                if how != "predicted" and (how100 != "predicted" or (how == "manual" and not dom_offs)):
                     dom_offs.append((dx, dy, off))
                     nDok += 1
                     self.say(f"    focus offset here (domain - 100x): {f3(off)} um")
@@ -8348,7 +8382,11 @@ class Scanner:
                      f"Next time: domain_focus_offset_um = {f3(float(np.median(ov)))}"
                      + ("  (the focus was recalibrated by hand during the IR pictures: the offsets after it are measured "
                         "from the shifted focus)" if any(e["kind"] == "IR" for e in self.recal_events) else ""))
-        self.say(f"  {nD} domain images ({nDok} focused)")
+        self.say(f"  {nD} domain images ({nDok} focused" + (f", {n_hand} by hand after a row without a focus" if n_hand else "") + ")")
+        if nD >= 6 and nDok < 0.5 * nD:
+            self.say(f"  WARNING: only {nDok} of the {nD} IR pictures were focused: the others were taken at a predicted height and are "
+                     "probably blurred or blank.  Check the IR light path, and whether the focus moved during the run (FOCUS JUMP "
+                     "in this log); \"IR pictures of a previous run\" on the start screen takes them again.")
         self.move_box, self.zref = None, NAN
         self.restore_scan_camera(cam_scan, exp_scan, wh_scan, camD)
         self.say("  the domain objective, camera and filter are still in: change back to the scan configuration before the next run")

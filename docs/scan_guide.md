@@ -289,6 +289,16 @@ there), the others with one sweep of +-4 um around the predicted focus, the focu
 contrast), so the sweep is accepted when its sharpest point is inside it and 3 % (`domain_af_min_rise`) above both
 ends; otherwise the wide search is used.
 
+**When the focus moved during the run.** The IR pictures are taken at the heights of the 100x pictures (plus the IR
+focus offset), so they need the focus to be where it was then. If the 100x imaging found the focus moved (`FOCUS
+JUMP` in the log: the coarse knob touched, the focus drive slipping), the flakes imaged before it are looked for that
+much from their 100x heights. If three IR flakes in a row (`domain_fail_ask`) still show no focus, the scan stops at
+that flake and asks you to **focus it by hand** in the IR live view (the pictures just before it are probably blank);
+the flakes after it are predicted from your focus. No answer within the time shown: it goes on as before. If fewer
+than half of the IR pictures end up focused the log ends with a warning; **IR pictures of a previous run** on the start
+screen takes them again. A run with many `FOCUS JUMP` lines has a focus that does not hold: check the coarse-focus
+tension and the focus drive's coupling before the next run.
+
 ### Step 10: finished
 
 As soon as the microscope work is done the start screen is back: **set up the next job right away**. The run's
@@ -1023,6 +1033,7 @@ with a token.
 | `ui_theme` | window look | `"dark"`, `"light"` or `"native"` |
 | `designer_build` | after each copy to the share, build the run's designer files on this PC (not for a run without a scanned chip) | `true` |
 | `log_share`, `log_share_dir` | every job's log and `problems_log.txt` copied to this folder on the share, however the job ended (Part 2, *Finding out what went wrong*) | `true`, `Z:/Microscope Images/Autoscanner logs` |
+| `domain_fail_ask` | IR flakes in a row without a focus before the operator is asked to focus one by hand (0: never asked) | `3` |
 | `stage_lost_um` | the stage this far outside its travel at the start of a job: its position is lost, the job stops and asks for Initialize stage (0: no check) | `1000` |
 | `designer_dir`, `designer_python` | the designer's `flakeid_designer` folder and its Python (empty: found by themselves, see [The designer on this PC](#the-designer-on-this-pc)) | empty |
 | `designer_build_workers` | worker processes of a designer build (low priority: the scan goes on) | 2 |

@@ -2,6 +2,17 @@
 
 Notable changes to FlakeIdentifier. The scan program's version is shown in its window and logs (`py-YYYY-MM-DD<letter>`).
 
+## py-2026-12-30b
+
+- **IR pictures after the focus moved.** 2026-12-29 (EO-G017-1-_run_1): the focus moved eight times during the 100x
+  imaging (`FOCUS JUMP`, one of -509 um), the IR pictures were taken at the 100x heights of before, and all 89 came out
+  blank; a chance "focus" on the first IR flake (peak / ends 1.04) kept the scan from ever asking. Now: (1) the focus
+  jumps found after a flake's 100x picture are added to its height for the IR pictures and for the first-flake check;
+  (2) after `domain_fail_ask` (3) IR flakes in a row without a focus the operator is asked to focus that flake by
+  hand, whatever was focused before, and the flakes after it are predicted from that focus; (3) when fewer than half
+  of the IR pictures are focused the log ends with a warning. Test `tools/mm_mock/run_mock_irfocus.py`.
+- The problems log also takes the log's `WARNING` and `FOCUS JUMP` lines.
+
 ## py-2026-12-30a
 
 - **Every job's log is copied to the share, however the job ended.** A job's log reached the share only with its

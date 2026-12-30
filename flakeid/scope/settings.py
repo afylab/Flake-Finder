@@ -373,6 +373,8 @@ class Settings:
     domain_af_fit: tuple = (4.0, 0.8, 0.9)  # IR autofocus at a predicted focus: one sweep (half range, step, roi), focus from
                                             # a fit (Scanner.autofocus_fit; empty: the coarse + fine sweeps of domain_af)
     domain_af_min_rise: float = 1.03        # ... its sharpest point at least this much above both ends of the sweep
+    domain_fail_ask: int = 3                # IR flakes in a row without a focus: the operator is asked to focus the next
+                                            # one by hand, and the flakes after it are predicted from that focus (0: never)
     domain_restore_camera: bool = True
     # flat
     flat_objective: str = "10x"
