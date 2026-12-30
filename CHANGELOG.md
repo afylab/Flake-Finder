@@ -2,6 +2,18 @@
 
 Notable changes to FlakeIdentifier. The scan program's version is shown in its window and logs (`py-YYYY-MM-DD<letter>`).
 
+## py-2026-12-30a
+
+- **Every job's log is copied to the share, however the job ended.** A job's log reached the share only with its
+  run's results, so a job that stopped before its chips were defined, an *IR pictures of an old run* job that did not
+  finish, a job the program crashed in, and `problems_log.txt` itself could only be read at the microscope PC. Now
+  each job's log (any kind of job) goes to `Z:\Microscope Images\Autoscanner logs\<PC>\jobs\<year-month>\`, with its
+  `_problems.txt` and the run's `analysis_log.txt`; `problems_log.txt` and the program's own logs go to
+  `...\Autoscanner logs\<PC>\`. Copied at the end of every job (finished, stopped or failed), when the background
+  export ends, and at the program's start for what the last session left (a crash, the program closed during a job,
+  the share not reachable). Text only, tokens blanked out. Settings `log_share`, `log_share_dir`. New file
+  `flakeid/scope/logshare.py`; test `tools/mm_mock/run_mock_logshare.py`.
+
 ## py-2026-12-29a
 
 - **A stopped job no longer widens the window.** The reason a job stopped is shown in the window's status line; a

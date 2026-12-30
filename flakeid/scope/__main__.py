@@ -312,7 +312,15 @@ def _main(argv=None):
         print("microscope ready", flush=True)
         from .ui import AutoUI
         ui = AutoUI(core, analysis=s.local_analysis)
-        Scanner(core, s, ui).run()
+        sc = Scanner(core, s, ui)
+        try:
+            sc.run()
+        finally:                                        # (the job's log to the share, however it ended: logshare.py)
+            try:
+                from . import logshare
+                logshare.sync_later(s, log=sc.say, wait=20.0)
+            except Exception:
+                pass
     else:
         # the devices are opened only while a job or the start screen's live view uses them (microscope.py): the start
         # screen holds nothing, so Stream Motion can use the camera and the stage meanwhile
@@ -325,6 +333,11 @@ def _main(argv=None):
             logupload.upload_later(s, "start")
         except Exception as e:
             print(f"(logs not copied to GitHub: {e})", flush=True)
+        try:                                            # (and to the share's log folder: what the last session left,
+            from . import logshare                      # a job's log it did not end itself too; logshare.py)
+            logshare.sync_later(s, log=lambda m: print(m, flush=True), wait=3.0)
+        except Exception as e:
+            print(f"(logs not copied to the share: {e})", flush=True)
         core = make_core(a.mm, a.cfg, corelog=corelog)
         print(f"microscope configuration {a.cfg}: connected when a job starts", flush=True)
         from .microscope import Microscope

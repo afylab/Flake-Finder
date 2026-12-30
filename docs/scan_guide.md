@@ -548,6 +548,17 @@ that stops with a problem before its chips are defined (so before the run has a 
 in `C:\FlakeScans\jobs_without_run\`. With the log upload on (Part 4), what is new in `problems_log.txt` goes to the
 logs repository too. Look there first; the run's full log has the details around each entry.
 
+**All of it is also on the share**, so nobody has to be at the microscope PC to read it. However a job ends (finished,
+stopped, failed with an error, or the program crashed or was closed during it), its log is copied to
+**`Z:\Microscope Images\Autoscanner logs\<PC name>\jobs\<year-month>\<date>_<time>_<job>_<log name>`**, with the
+job's `_problems.txt` and the run's `analysis_log.txt` next to it; `problems_log.txt` and the program's own logs
+(`crash_log.txt`, `flakeid_console_log.txt`, `mm_startup_log.txt`) are in `...\Autoscanner logs\<PC name>\`. This
+covers every kind of job, also one that never got a run folder (stopped in the set-up) and an *IR pictures of an old
+run* job that did not finish. The copy is made at the end of every job, again when the run's background export ends,
+and at the program's start for whatever the last session left (a crash, or the share was not reachable). These are
+text files only (a whole run's log is a few hundred kB). The folder is the setting `log_share_dir`; `"log_share":
+false` turns the copy off.
+
 ### The program does not start, or a job does not connect
 
 While it opens the microscope a **Connecting to the microscope** window shows the time so far and Micro-Manager's
@@ -1011,6 +1022,7 @@ with a token.
 | `copy_results_to` | results folder (empty = asked at each run) | empty |
 | `ui_theme` | window look | `"dark"`, `"light"` or `"native"` |
 | `designer_build` | after each copy to the share, build the run's designer files on this PC (not for a run without a scanned chip) | `true` |
+| `log_share`, `log_share_dir` | every job's log and `problems_log.txt` copied to this folder on the share, however the job ended (Part 2, *Finding out what went wrong*) | `true`, `Z:/Microscope Images/Autoscanner logs` |
 | `stage_lost_um` | the stage this far outside its travel at the start of a job: its position is lost, the job stops and asks for Initialize stage (0: no check) | `1000` |
 | `designer_dir`, `designer_python` | the designer's `flakeid_designer` folder and its Python (empty: found by themselves, see [The designer on this PC](#the-designer-on-this-pc)) | empty |
 | `designer_build_workers` | worker processes of a designer build (low priority: the scan goes on) | 2 |
@@ -1313,6 +1325,7 @@ camera is rotated or remounted, the scans no longer stitch correctly and `M` mus
 | a run's problems only (made when it had one) | `C:\FlakeScans\<name>_run_<n>_problems.txt` (also copied with the results) |
 | every problem of every run, the newest at the end | `C:\FlakeScans\problems_log.txt` |
 | a job that stopped with a problem before its chips were defined | `C:\FlakeScans\jobs_without_run\<date>_<time>_<job>_log.txt` |
+| every job's log on the share, however the job ended; `problems_log.txt` and the program's own logs | `Z:\Microscope Images\Autoscanner logs\<PC name>\` (`jobs\<year-month>\`) |
 | the program's console output when started from the shortcut | `C:\FlakeScans\flakeid_console_log.txt` |
 | installation check | `run_flakeid.bat check` |
 | Micro-Manager devices without the GUI | `run_flakeid.bat mmtest` |

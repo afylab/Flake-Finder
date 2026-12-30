@@ -3976,6 +3976,11 @@ class TkUI:
                         upload_later(sc.s, f"job {sc.s.mode} {what}".strip(), extra=[getattr(sc, "log_path", None)], log=sc.say)
                     except Exception:
                         pass
+                    try:                                # (the job's log to the share's log folder, however the job
+                        from . import logshare          # ended: finished, stopped, an error; logshare.py)
+                        logshare.sync_later(sc.s, log=sc.say, wait=5.0)
+                    except Exception:
+                        pass
                 self.job_running = False
                 if factory is None:
                     break
