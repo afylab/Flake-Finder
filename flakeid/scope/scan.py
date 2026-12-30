@@ -32,7 +32,7 @@ from . import problems as _problems
 from .settings import Settings, dump
 from flakeid.fieldmosaic import field_size_um, fmt_matrix, format_poly, parse_poly, plan_fields
 
-VERSION = "py-2026-12-29a"
+VERSION = "py-2026-12-30a"
 NAN = float("nan")
 RECAL_PHASES = ("100x imaging", "stacking domains")   # the phases with the "Recalibrate focus manually" button (recal_point)
 MANUAL_RETAKE = "Manual focus (retakes)"       # the 100x window's button: a retake focused by hand
@@ -881,6 +881,11 @@ class Scanner:
             _problems.configure(getattr(s, "local_root", None), VERSION)
         except Exception:
             pass
+        if type(core).__name__ == "MockCore" and not getattr(s, "log_share_simulator", False):
+            try:                                         # (the simulator's logs do not go to the microscope's log
+                s.log_share = False                      # folder on the share; a test sets log_share_simulator)
+            except Exception:
+                pass
         self.stop_all = False
         self.z_shift = 0.0                               # (the focus moved during a pause: added to every Z sent; pause_now)
         self.last_af = {}                                # objective is 100x -> (x, y, z) of the last focus found (pause_now)
@@ -957,6 +962,11 @@ class Scanner:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.logf = open(path, "a" if append else "w", encoding="utf-8")
         self.log_path = Path(path)                       # (copied to GitHub at the end of the job: logupload.py)
+        try:                                             # (and to the share, however the job ends: logshare.py)
+            from . import logshare
+            logshare.register(self.s, self.log_path, getattr(self.s, "mode", ""))
+        except Exception:
+            pass
         self.logf.write("".join(self.logbuf)); self.logf.flush()
         self.logbuf = []
         buf, self.probuf = getattr(self, "probuf", []), []
@@ -3573,6 +3583,13 @@ class Scanner:
         try:                                             # (the export's log to GitHub: logupload.py)
             from .logupload import upload_later
             upload_later(s, f"export {label}", items=[], extra=[Path(self.analysis_out) / "analysis_log.txt"], log=self.say)
+        except Exception:
+            pass
+        try:                                             # (the run's log with the export's lines, and the analysis'
+            from . import logshare                       # log, to the share's log folder: logshare.py)
+            if self.log_path is not None:
+                logshare.add_file(s, self.log_path, Path(self.analysis_out) / "analysis_log.txt")
+            logshare.sync_later(s, log=self.say)
         except Exception:
             pass
         try:

@@ -300,6 +300,12 @@ class Settings:
     log_upload: bool = True
     log_upload_repo: str = "afylab/flakeid-logs"
     log_upload_token_file: str = "C:/FlakeID/github_logs_token.txt"   # Contents read and write on that repository only (or FLAKEID_LOGS_TOKEN)
+    # every job's log, and problems_log.txt, copied to one folder on the share however the job ended (finished, stopped,
+    # failed, the program crashed: flakeid/scope/logshare.py): <log_share_dir>/<PC>/jobs/<YYYY-MM>/.  When the folder
+    # log_share_dir is in does not exist on this PC: "Autoscanner logs" on the share the last results were saved to
+    log_share: bool = True
+    log_share_dir: str = "Z:/Microscope Images/Autoscanner logs"
+    log_share_simulator: bool = False       # (tests: on the simulator the logs are not copied unless this is set)
     notify_to: str = ""                     # who runs the scan: Slack email, name or member ID (the start screen asks; remembered)
     notify_slack_channel: str = ""          # optional: a channel ("#microscope") that gets each run's thread too
     notify_on: tuple = ("operator", "scanned", "finished", "stopped", "failed")   # (+ "progress": each chip's plan)
